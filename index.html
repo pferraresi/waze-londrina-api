@@ -642,6 +642,7 @@ footer.site :focus-visible { outline-color: var(--foot-link); }
       <p>Congestionamentos e alertas: Waze for Cities</p>
       <p>Chuva: Open-Meteo (previsão) e IAPAR (medida)</p>
       <p>Ônibus: programação da CMTU (GTFS)</p>
+      <p>Radares: CMTU (contrato 008/2026)</p>
       <p>Mapa: © colaboradores do OpenStreetMap</p>
       <p><a id="foot-api" href="#">API pública</a> · <a href="v1/">Versão 1 do painel</a> · <a href="https://github.com/pferraresi/waze-londrina-api" rel="noopener">Código no GitHub</a></p>
     </div>
@@ -707,6 +708,7 @@ const STATIC_EN = {
 "Rua": "Street",
 "Desde": "Since",
 "Ônibus: programação da CMTU (GTFS)": "Buses: CMTU timetable (GTFS)",
+"Radares: CMTU (contrato 008/2026)": "Speed cameras: CMTU (contract 008/2026)",
 "Trechos parados (nível 5) há mais de 48 horas, obras conhecidas e ruas em trânsito pesado mais de 12 horas por dia. Não entram no ranking.": "Stretches at a standstill (level 5) for more than 48 hours, known roadworks and streets in heavy traffic for more than 12 hours a day. They are left out of the ranking.",
 "Buracos relatados": "Reported potholes",
 "Ruas com mais alertas de buraco no período, enviados por motoristas.": "Streets with the most pothole alerts from drivers in the period.",
@@ -865,6 +867,7 @@ const ICON_PATHS = {
   car: '<path d="M5 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M15 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M5 17h-2v-6l2 -5h9l4 5h1a2 2 0 0 1 2 2v4h-2m-4 0h-6m-6 -6h15m-6 0v-5"/>',
   light: '<path d="M7 7a5 5 0 0 1 5 -5a5 5 0 0 1 5 5v10a5 5 0 0 1 -5 5a5 5 0 0 1 -5 -5l0 -10"/><path d="M11 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M11 17a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>',
   hazard: '<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0"/><path d="M12 16h.01"/>',
+  radar: '<path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>',
   jam: '<rect x="2" y="12" width="6" height="5" rx="1.5"/><rect x="9" y="12" width="6" height="5" rx="1.5"/><rect x="16" y="12" width="6" height="5" rx="1.5"/><path d="M6 8h12"/>',
 };
 // grupo → cor e tamanho; cada subtipo do Waze cai num ícone e num grupo
@@ -999,15 +1002,53 @@ function initMap() {
   }).addTo(map);
   jamLayer = L.layerGroup().addTo(map);
   alertLayer = L.layerGroup().addTo(map);
+  radarLayer = L.layerGroup();
   if ("ResizeObserver" in window) new ResizeObserver(() => map.invalidateSize()).observe($("#map"));
   const groupIcon = { agua: "HAZARD_WEATHER_FLOOD", acidente: "ACCIDENT", bloqueio: "ROAD_CLOSED", perigo: "HAZARD", relato: "JAM" };
   $("#map-legend").innerHTML =
     LEVELS.map(l => `<span><i class="sw line" style="background:var(--l${l.n})"></i>${l.name}</span>`).join("") +
     `<span><i class="sw dash"></i>${T("Interdição", "Closure")}</span>` +
     Object.entries(groupIcon).map(([g, s]) => `<span>${iconHtml(s, "mini")}${ICON_GROUPS[g].label}</span>`).join("") +
-    `<label><input type="checkbox" id="show-holes" />${iconHtml("HAZARD_ON_ROAD_POT_HOLE", "mini")}<span id="holes-label">${T("Mostrar buracos", "Show potholes")}</span></label>`;
+    `<label><input type="checkbox" id="show-holes" />${iconHtml("HAZARD_ON_ROAD_POT_HOLE", "mini")}<span id="holes-label">${T("Mostrar buracos", "Show potholes")}</span></label>` +
+    `<label><input type="checkbox" id="show-radars" />${RADAR_ICON("mini")}<span id="radars-label">${T("Mostrar radares da CMTU", "Show CMTU speed cameras")}</span></label>`;
   $("#show-holes").addEventListener("change", drawAlerts);
+  $("#show-radars").addEventListener("change", toggleRadars);
   map.on("zoomend", drawAlerts);
+}
+
+// Radares de fiscalização da CMTU (contrato 008/2026): posições fixas, de
+// data/radares.json. Por enquanto só a localização; contagens virão dos dados
+// de passagem fornecidos pela CMTU.
+let radarLayer = null, radarData = null;
+const RADAR_COLOR = "#0f766e";
+const RADAR_ICON = size => `<span class="ic ${size}" style="background:${RADAR_COLOR}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS.radar}</svg></span>`;
+const SENTIDO = {
+  NS: T("norte → sul", "north → south"), SN: T("sul → norte", "south → north"),
+  LO: T("leste → oeste", "east → west"), OL: T("oeste → leste", "west → east"),
+  NoSd: T("noroeste → sudeste", "north-west → south-east"), SdNo: T("sudeste → noroeste", "south-east → north-west"),
+  NdSo: T("nordeste → sudoeste", "north-east → south-west"), SoNd: T("sudoeste → nordeste", "south-west → north-east"),
+};
+const RADAR_EXTRA = { RA: T("avanço de sinal", "red-light running"), "C/R": T("conversão proibida", "illegal turns"), FE: T("faixa exclusiva de ônibus", "bus lane") };
+async function toggleRadars() {
+  const on = $("#show-radars").checked;
+  if (!on) { map.removeLayer(radarLayer); return; }
+  if (!radarData) {
+    try { radarData = await fetch(RADAR_URL).then(r => r.ok ? r.json() : Promise.reject(r.status)); }
+    catch (e) { console.error(e); $("#show-radars").checked = false; return; }
+    for (const r of radarData.radares) {
+      const extra = r.tipo.filter(t => RADAR_EXTRA[t]).map(t => RADAR_EXTRA[t]);
+      L.marker([r.lat, r.lon], {
+        icon: L.divIcon({ className: "", html: RADAR_ICON("small"), iconSize: [22, 22], iconAnchor: [11, 11] }),
+        keyboard: false,
+      }).bindTooltip(
+        `<b>${T("Radar", "Speed camera")} ${esc(r.p)}</b><br>${esc(r.end)}<br>` +
+        `${T("Sentido", "Direction")} ${SENTIDO[r.sent] || esc(r.sent)} · ${r.faixas} ${r.faixas === 1 ? T("faixa", "lane") : T("faixas", "lanes")} · ${r.lim} km/h` +
+        (extra.length ? `<br>${T("Também fiscaliza", "Also enforces")}: ${extra.join(", ")}` : "")
+      ).addTo(radarLayer);
+    }
+    $("#radars-label").textContent = T(`Mostrar radares da CMTU (${radarData.radares.length})`, `Show CMTU speed cameras (${radarData.radares.length})`);
+  }
+  radarLayer.addTo(map);
 }
 
 // Agrupa alertas próximos (raio em pixels) quando o mapa está afastado.
@@ -1447,6 +1488,7 @@ async function loadChuva() {
 
 // Camada histórica: chuva medida pelo IAPAR × série horária da API.
 const IAPAR_URL = qs.get("iapar") || "data/chuva-iapar.json";
+const RADAR_URL = qs.get("radares") || "data/radares.json";
 // Resultados do artigo (manuscrito v2, Tabela 2): modelo PPML com efeitos fixos
 // de hora × tipo de dia e de semana; horas diurnas (6h–22h); IC 95% por dia.
 // Scripts de replicação: doi:10.5281/zenodo.23564125
