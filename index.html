@@ -334,6 +334,21 @@ table.simple td.r, table.simple th.r { text-align: right; }
 .cb-row .bar.ci .whisker::before, .cb-row .bar.ci .whisker::after { content: ""; position: absolute; top: -5px; width: 2px; height: 12px; background: var(--ink); }
 .cb-row .bar.ci .whisker::before { left: 0; } .cb-row .bar.ci .whisker::after { right: 0; }
 
+/* ---------- Ônibus e chuva ---------- */
+.bus-facts { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+#bus-map { height: 520px; border-radius: var(--radius-sm); border: 1px solid var(--rule); background: var(--rule); }
+@media (max-width: 759px) { #bus-map { height: 400px; } }
+.sw.line.dashed { background: none !important; height: 0; border-top: 4px dashed var(--l4); border-radius: 0; }
+.table-scroll { overflow-x: auto; }
+.table-scroll table { min-width: 620px; }
+.qchip { display: inline-block; font-size: 13px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.qchip.ok { background: color-mix(in oklab, var(--l4) 16%, var(--surface)); color: var(--l4); }
+.qchip.weak { background: var(--rule); color: var(--ink-2); }
+.limits { border-left: 4px solid var(--l2); }
+.limits ul { margin: 8px 0 0; padding-left: 20px; }
+.limits li { color: var(--ink-2); font-size: 15px; margin-bottom: 8px; max-width: 90ch; }
+.limits li b { color: var(--ink); }
+
 /* ---------- Sobre ---------- */
 .prose { max-width: 70ch; }
 @media (min-width: 900px) { .side-sticky { position: sticky; top: 140px; } }
@@ -423,6 +438,7 @@ footer.site :focus-visible { outline-color: var(--foot-link); }
       <button class="tab" role="tab" id="t-quando" aria-controls="quando" aria-selected="false">Quando sair</button>
       <button class="tab" role="tab" id="t-ruas" aria-controls="ruas" aria-selected="false">Ruas críticas</button>
       <button class="tab" role="tab" id="t-chuva" aria-controls="chuva" aria-selected="false">Chuva</button>
+      <button class="tab" role="tab" id="t-onibus" aria-controls="onibus" aria-selected="false">Ônibus e chuva</button>
       <button class="tab" role="tab" id="t-sobre" aria-controls="sobre" aria-selected="false">Sobre os dados</button>
     </nav>
   </div>
@@ -574,6 +590,51 @@ footer.site :focus-visible { outline-color: var(--foot-link); }
         <div class="chart-box short"><canvas id="chart-iapar-daily" aria-label="Chuva diária medida pelo IAPAR"></canvas></div>
       </div>
     </div>
+  </section>
+
+  <!-- ================= ÔNIBUS E CHUVA ================= -->
+  <section class="panel" id="onibus" role="tabpanel" aria-labelledby="t-onibus" hidden>
+    <h2>Ônibus nos corredores da chuva</h2>
+    <p class="panel-intro">Onde a chuva mais piora o trânsito, e quanto do transporte coletivo passa por esses trechos. Esta aba cruza a programação de ônibus da CMTU com os corredores em que a pesquisa encontrou o maior aumento de congestionamento nas horas de chuva.</p>
+    <div class="facts bus-facts" id="bus-facts"><p class="skeleton">Carregando a rede de ônibus…</p></div>
+
+    <div class="block">
+      <h3>Rede de ônibus e corredores afetados pela chuva</h3>
+      <p class="note" style="margin:0 0 12px">Em azul, os trajetos das linhas num dia útil. Em vermelho e laranja, os corredores da pesquisa: quanto mais escuro, maior o aumento do congestionamento com chuva. A linha tracejada indica evidência fraca. Onde as duas camadas se cruzam, a chuva atrasa também quem usa o ônibus. Toque numa linha ou num corredor para ver os números.</p>
+      <div id="bus-map" role="region" aria-label="Mapa da rede de ônibus e dos corredores afetados pela chuva"></div>
+      <div class="map-legend" id="bus-legend"></div>
+    </div>
+
+    <div class="grid-2" style="margin-top:20px">
+      <div class="block">
+        <h3>Quanto o congestionamento aumenta com chuva</h3>
+        <p class="note" style="margin:0 0 8px">Aumento do congestionamento em cada corredor nas horas de chuva, comparado às horas secas. As barras cinzas são resultados que não passaram no teste estatístico; leia com cautela.</p>
+        <div class="legend-row" id="bus-effect-key"></div>
+        <div class="chart-box tall"><canvas id="chart-bus-effect" aria-label="Gráfico de barras: aumento do congestionamento com chuva por corredor"></canvas></div>
+      </div>
+      <div class="block">
+        <h3>Viagens de ônibus por hora num dia útil</h3>
+        <p class="note" style="margin:0 0 8px" id="bus-hours-note"></p>
+        <div class="chart-box tall"><canvas id="chart-bus-hours" aria-label="Gráfico de barras: viagens de ônibus programadas por hora"></canvas></div>
+      </div>
+    </div>
+
+    <div class="block" style="margin-top:20px">
+      <h3>Corredores: chuva e ônibus</h3>
+      <p class="note" style="margin:0 0 10px" id="bus-table-note"></p>
+      <div class="table-scroll">
+        <table class="simple">
+          <thead><tr><th>Corredor</th><th class="r">Com chuva</th><th class="r">Parte do excesso</th><th class="r">Linhas</th><th class="r">Viagens por dia útil</th><th>Confiança</th></tr></thead>
+          <tbody id="bus-table"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="block limits" style="margin-top:20px">
+      <h3>Limites desta aba</h3>
+      <ul id="bus-limits"></ul>
+    </div>
+    <p class="note" style="margin-top:14px" id="bus-source"></p>
   </section>
 
   <!-- ================= SOBRE ================= -->
@@ -783,7 +844,27 @@ const STATIC_EN = {
 "Gráfico de barras: chuva prevista": "Bar chart: forecast rain",
 "Chuva por hora nos últimos 14 dias": "Rain per hour, last 14 days",
 "Trânsito pesado por hora nos últimos 14 dias": "Heavy traffic per hour, last 14 days",
-"Chuva diária medida pelo IAPAR": "Daily rain measured by IAPAR"
+"Chuva diária medida pelo IAPAR": "Daily rain measured by IAPAR",
+"Ônibus e chuva": "Buses and rain",
+"Ônibus nos corredores da chuva": "Buses on the rain-hit corridors",
+"Onde a chuva mais piora o trânsito, e quanto do transporte coletivo passa por esses trechos. Esta aba cruza a programação de ônibus da CMTU com os corredores em que a pesquisa encontrou o maior aumento de congestionamento nas horas de chuva.": "Where rain makes traffic worst, and how much public transport runs through those stretches. This tab overlays the CMTU bus timetable on the corridors where the research found the largest rise in congestion during rainy hours.",
+"Carregando a rede de ônibus…": "Loading the bus network…",
+"Rede de ônibus e corredores afetados pela chuva": "Bus network and rain-hit corridors",
+"Em azul, os trajetos das linhas num dia útil. Em vermelho e laranja, os corredores da pesquisa: quanto mais escuro, maior o aumento do congestionamento com chuva. A linha tracejada indica evidência fraca. Onde as duas camadas se cruzam, a chuva atrasa também quem usa o ônibus. Toque numa linha ou num corredor para ver os números.": "In blue, bus routes on a weekday. In red and orange, the research corridors: the darker, the larger the rise in congestion when it rains. A dashed line means weak evidence. Where the two layers meet, rain also delays bus users. Tap a route or a corridor to see the numbers.",
+"Mapa da rede de ônibus e dos corredores afetados pela chuva": "Map of the bus network and the rain-hit corridors",
+"Quanto o congestionamento aumenta com chuva": "How much congestion rises when it rains",
+"Aumento do congestionamento em cada corredor nas horas de chuva, comparado às horas secas. As barras cinzas são resultados que não passaram no teste estatístico; leia com cautela.": "Rise in congestion on each corridor during rainy hours, compared with dry hours. Grey bars did not pass the statistical test; read them with caution.",
+"Gráfico de barras: aumento do congestionamento com chuva por corredor": "Bar chart: rise in congestion with rain, by corridor",
+"Viagens de ônibus por hora num dia útil": "Bus trips per hour on a weekday",
+"Gráfico de barras: viagens de ônibus programadas por hora": "Bar chart: scheduled bus trips per hour",
+"Corredores: chuva e ônibus": "Corridors: rain and buses",
+"Corredor": "Corridor",
+"Com chuva": "With rain",
+"Parte do excesso": "Share of excess",
+"Linhas": "Routes",
+"Viagens por dia útil": "Trips per weekday",
+"Confiança": "Confidence",
+"Limites desta aba": "Limits of this tab"
 };
 function applyLanguage() {
   const sw = document.getElementById("lang-switch");
@@ -967,6 +1048,7 @@ function openTab(id, push = true) {
   if (cur) $("#menu-label").textContent = cur.textContent;
   setMenu(false);
   if (id === "agora" && map) setTimeout(() => map.invalidateSize(), 0);
+  if (id === "onibus" && busMap) setTimeout(() => busMap.invalidateSize(), 0);
   if (!loaded[id]) { loaded[id] = true; loaders[id] && loaders[id]().catch(handleErr); }
 }
 tabs.forEach((t, i) => {
@@ -1554,6 +1636,171 @@ async function loadIapar() {
   });
 }
 
+// ------------------------------------------------------------ ÔNIBUS E CHUVA
+// Rede de ônibus da CMTU (GTFS) × corredores da pesquisa. Os dados vêm de
+// data/onibus-rede.json, gerado por scripts/gtfs_aba_onibus.py a partir do GTFS
+// e de scripts/corredores_chuva.json (efeitos por corredor do artigo).
+const BUS_REDE_URL = qs.get("rede") || "data/onibus-rede.json";
+const RECOVERY = { pct: 80, episodes: 40 };   // artigo: episódios recuperados na 1ª hora seca
+let busMap = null;
+const qOk = c => c.q < 0.05;
+const qText = q => q < 0.01 ? "< " + nf(0.01, 2) : nf(q, 3);
+const corrColor = c => css(c.efeito >= 50 ? "--l4" : "--l2");
+
+function busPopupCorr(c) {
+  return `<b>${esc(c.nome)}</b><br>` +
+    T(`Com chuva: <b>+${nf(c.efeito, 0)}%</b> de congestionamento`, `With rain: <b>+${nf(c.efeito, 0)}%</b> congestion`) + "<br>" +
+    T(`${c.linhas} linhas · ${nf(c.viagens, 0)} viagens por dia útil`, `${c.linhas} routes · ${nf(c.viagens, 0)} trips per weekday`) + "<br>" +
+    (qOk(c) ? T("Resultado robusto", "Robust result") : T("Evidência fraca (q = ", "Weak evidence (q = ") + qText(c.q) + ")");
+}
+
+function initBusMap(R) {
+  busMap = L.map("bus-map", { zoomControl: true, scrollWheelZoom: false }).setView([-23.322, -51.172], 13);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, className: "osm-tiles",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · ' + T("Ônibus: CMTU (GTFS)", "Buses: CMTU (GTFS)"),
+  }).addTo(busMap);
+  if ("ResizeObserver" in window) new ResizeObserver(() => busMap.invalidateSize()).observe($("#bus-map"));
+  const canvas = L.canvas({ padding: 0.3 });
+  const rain = css("--rain");
+
+  const routes = L.layerGroup();
+  Object.entries(R.trajetos).forEach(([id, t]) => {
+    L.polyline(t.pts, { renderer: canvas, color: rain, weight: 1.6, opacity: 0.45 })
+      .bindPopup(`<b>${T("Linha", "Route")} ${esc(t.numero)}</b><br>${esc(t.nome)}<br>${nf(t.viagens, 0)} ${T("viagens por dia útil", "trips per weekday")}`)
+      .addTo(routes);
+  });
+  const stops = L.layerGroup();
+  R.paradas.forEach(p => L.circleMarker(p, { renderer: canvas, radius: 1.8, stroke: false, fillColor: rain, fillOpacity: 0.6, interactive: false }).addTo(stops));
+  const corr = L.layerGroup();
+  // os mais fracos por baixo, os mais fortes por cima
+  [...R.corredores].sort((a, b) => a.efeito - b.efeito).forEach(c => {
+    const style = { color: corrColor(c), weight: 6, opacity: 0.9, lineCap: "round", dashArray: qOk(c) ? null : "8 9" };
+    L.polyline(c.tracado, { color: css("--surface"), weight: 10, opacity: 0.85 }).addTo(corr);   // contorno
+    L.polyline(c.tracado, style).bindPopup(busPopupCorr(c)).addTo(corr);
+  });
+  routes.addTo(busMap); corr.addTo(busMap);
+
+  $("#bus-legend").innerHTML =
+    `<label><input type="checkbox" id="bus-show-routes" checked /><i class="sw line" style="background:var(--rain)"></i>${T("Linhas de ônibus", "Bus routes")} (${R.totais.linhas})</label>` +
+    `<label><input type="checkbox" id="bus-show-stops" /><i class="sw" style="background:var(--rain);border-radius:50%;width:8px;height:8px"></i>${T("Paradas", "Stops")} (${nf(R.totais.paradas, 0)})</label>` +
+    `<label><input type="checkbox" id="bus-show-corr" checked /><i class="sw line" style="background:var(--l4);height:5px"></i>${T("Corredor, aumento de 50% ou mais", "Corridor, rise of 50% or more")}</label>` +
+    `<span><i class="sw line" style="background:var(--l2);height:5px"></i>${T("Corredor, aumento menor que 50%", "Corridor, rise under 50%")}</span>` +
+    `<span><i class="sw line dashed"></i>${T("Evidência fraca", "Weak evidence")}</span>`;
+  const toggle = (id, layer) => $(id).addEventListener("change", e => e.target.checked ? layer.addTo(busMap) : busMap.removeLayer(layer));
+  toggle("#bus-show-routes", routes); toggle("#bus-show-stops", stops); toggle("#bus-show-corr", corr);
+  if (corr.getLayers().length) busMap.fitBounds(L.featureGroup(corr.getLayers()).getBounds().pad(0.15));
+}
+
+async function loadOnibus() {
+  const R = await fetch(BUS_REDE_URL).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(e => {
+    console.error(e);
+    $("#bus-facts").innerHTML = `<p class="empty">${T("Não foi possível carregar a rede de ônibus agora.", "The bus network can't be loaded right now.")}</p>`;
+    return null;
+  });
+  if (!R) return;
+  const [y, m, d] = R.dia_util_referencia.split("-");
+  const refDay = EN ? `${+d} ${MONTHS_SHORT[+m - 1]} ${y}` : `${d}/${m}/${y}`;
+  const val = R.validade_arquivo.match(/\d{4}-\d{2}-\d{2}/g).map(s => { const [a, b, c] = s.split("-"); return dm(c, b); });
+  const strong = R.corredores.filter(qOk).length;
+
+  $("#bus-facts").innerHTML = [
+    [nf(R.totais.linhas, 0), T("linhas de ônibus num dia útil", "bus routes on a weekday")],
+    [nf(R.totais.viagens, 0), T("viagens programadas por dia útil", "scheduled trips per weekday")],
+    [`${strong} ${T("de", "of")} ${R.corredores.length}`, T("corredores com aumento robusto do congestionamento na chuva", "corridors with a robust rise in congestion when it rains")],
+    [`${RECOVERY.pct}%`, T(`dos episódios de chuva em que o trânsito se recupera na 1ª hora seca (${RECOVERY.episodes} episódios)`, `of rain episodes in which traffic recovers within the first dry hour (${RECOVERY.episodes} episodes)`)],
+  ].map(([v, k]) => `<div class="fact"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+
+  initBusMap(R);
+
+  // efeito por corredor, do maior para o menor
+  const byEffect = [...R.corredores].sort((a, b) => b.efeito - a.efeito);
+  $("#bus-effect-key").innerHTML =
+    `<span><i class="sw" style="background:var(--l4)"></i>${T("Resultado robusto (q < 0,05)", "Robust result (q < 0.05)")}</span>` +
+    `<span><i class="sw" style="background:var(--normal)"></i>${T("Evidência fraca", "Weak evidence")}</span>`;
+  draw("chart-bus-effect", {
+    type: "bar",
+    data: { labels: byEffect.map(c => c.nome), datasets: [{ data: byEffect.map(c => c.efeito), backgroundColor: byEffect.map(c => css(qOk(c) ? "--l4" : "--normal")), borderRadius: 4, barPercentage: .8 }] },
+    options: baseOpts({
+      indexAxis: "y",
+      interaction: { mode: "nearest", axis: "y", intersect: false },
+      plugins: Object.assign(baseOpts().plugins, { tooltip: Object.assign(baseOpts().plugins.tooltip, { callbacks: {
+        label: c => { const k = byEffect[c.dataIndex]; return `+${nf(k.efeito, 0)}% ${T("com chuva", "with rain")}`; },
+        afterLabel: c => { const k = byEffect[c.dataIndex];
+          const l = [T(`${k.linhas} linhas de ônibus`, `${k.linhas} bus routes`), qOk(k) ? T("Resultado robusto", "Robust result") : T(`Evidência fraca (q = ${qText(k.q)})`, `Weak evidence (q = ${qText(k.q)})`)];
+          if (k.base < 0.05) l.push(T("Base muito pequena: percentual instável", "Very small base: unstable percentage"));
+          return l; } } }) }),
+      scales: {
+        x: Object.assign(baseOpts().scales.y, { ticks: Object.assign(baseOpts().scales.y.ticks, { callback: tick("%") }) }),
+        // no celular, nomes longos são encurtados no eixo; o nome inteiro aparece ao tocar
+        y: Object.assign(baseOpts().scales.x, { ticks: Object.assign(baseOpts().scales.x.ticks, { autoSkip: false, font: { family: FONT, size: 12 },
+          callback(v, i) { const n = byEffect[i].nome; return this.chart.width < 520 && n.length > 17 ? n.slice(0, 16).trim() + "…" : n; } }) }),
+      },
+    }),
+  });
+
+  // viagens por hora
+  $("#bus-hours-note").textContent = T(
+    `Viagens que partem em cada hora num dia útil típico (${refDay}), segundo a programação da CMTU. A oferta se concentra das 6h às 8h e das 16h às 18h, horários que também concentram o congestionamento: uma chuva nesses horários atinge a maior parte da operação.`,
+    `Trips departing in each hour on a typical weekday (${refDay}), from the CMTU timetable. Service peaks from 6 to 8 am and 4 to 6 pm, the same hours when congestion peaks: rain at those times hits most of the operation.`);
+  draw("chart-bus-hours", {
+    type: "bar",
+    data: { labels: R.viagens_por_hora.map((_, h) => hr(h)), datasets: [{ data: R.viagens_por_hora, backgroundColor: css("--rain"), borderRadius: 3, barPercentage: .85, categoryPercentage: .9 }] },
+    options: baseOpts({
+      plugins: Object.assign(baseOpts().plugins, { tooltip: Object.assign(baseOpts().plugins.tooltip, { callbacks: { label: c => `${nf(c.raw, 0)} ${T("viagens", "trips")}` } }) }),
+      scales: {
+        x: Object.assign(baseOpts().scales.x, { ticks: Object.assign(baseOpts().scales.x.ticks, { maxTicksLimit: 8 }) }),
+        y: baseOpts().scales.y,
+      },
+    }),
+  });
+
+  // tabela, ordenada pela parte do excesso de congestionamento
+  $("#bus-table-note").textContent = T(
+    "Com chuva: aumento do congestionamento nas horas chuvosas. Parte do excesso: fatia do congestionamento extra que a chuva provoca na cidade e que acontece neste corredor. Linhas e viagens: ônibus cujo trajeto percorre o corredor num dia útil. Confiança: resultado do teste estatístico com correção para muitos testes ao mesmo tempo.",
+    "With rain: rise in congestion during rainy hours. Share of excess: the part of the city's rain-induced extra congestion that happens on this corridor. Routes and trips: buses whose route runs along the corridor on a weekday. Confidence: result of the statistical test, corrected for many simultaneous tests.");
+  $("#bus-table").innerHTML = [...R.corredores].sort((a, b) => b.excedente - a.excedente).map(c => `<tr>
+      <td>${esc(c.nome)}</td>
+      <td class="r"><b>+${nf(c.efeito, 0)}%</b></td>
+      <td class="r">${nf(c.excedente)}%</td>
+      <td class="r">${c.linhas}</td>
+      <td class="r">${nf(c.viagens, 0)}</td>
+      <td>${qOk(c) ? `<span class="qchip ok">${T("Robusto", "Robust")}</span>` : `<span class="qchip weak">${T("Fraca", "Weak")} · q ${qText(c.q)}</span>`}</td>
+    </tr>`).join("");
+
+  // limites
+  const weak = R.corredores.filter(c => !qOk(c)).map(c => c.nome);
+  const tiny = R.corredores.filter(c => c.base < 0.05);
+  const lim = [
+    [T("Períodos diferentes.", "Different periods."), T(
+      `O congestionamento e a chuva são de 21/04 a 12/10/2026, na estação seca. A programação dos ônibus vale de ${val[0]} a ${val[1]}/2026 e o dia útil de referência é ${refDay}. O cruzamento é espacial: mostra por onde os ônibus passam, não mede atrasos de ônibus na chuva.`,
+      `Congestion and rain cover 21 April to 12 October 2026, in the dry season. The bus timetable is valid from ${val[0]} to ${val[1]} 2026, and the reference weekday is ${refDay}. The overlay is spatial: it shows where buses run, not measured bus delays in the rain.`)],
+    [T("Sem dados de operação dos ônibus.", "No bus operations data."), T(
+      "Não usamos GPS dos ônibus nem passageiros por dia e hora. Por isso não dá para dizer se as viagens atrasam ou se a demanda cai quando chove.",
+      "We use neither bus GPS nor passengers by day and hour, so we cannot say whether trips run late or demand drops when it rains.")],
+    [T("Associação, não causa.", "Association, not cause."), T(
+      "Os efeitos vêm de um modelo de regressão (PPML) que compara horas de chuva com horas secas parecidas. Eles medem quanto o congestionamento sobe quando chove, mas não isolam outros fatores, como eventos e obras.",
+      "The effects come from a regression model (PPML) that compares rainy hours with similar dry hours. They measure how much congestion rises when it rains, but do not rule out other factors such as events or roadworks.")],
+    [T("Percentuais sobre bases pequenas.", "Percentages on small bases."), T(
+      `${tiny.map(c => esc(c.nome)).join(", ")}: o aumento parte de um congestionamento muito pequeno em tempo seco e o percentual é instável. ${weak.length ? `${weak.map(esc).join(" e ")}: evidência fraca, não significativa a 5%.` : ""}`,
+      `${tiny.map(c => esc(c.nome)).join(", ")}: the rise starts from very little dry-weather congestion, so the percentage is unstable. ${weak.length ? `${weak.map(esc).join(" and ")}: weak evidence, not significant at 5%.` : ""}`)],
+    [T("Cobertura do Waze.", "Waze coverage."), T(
+      "O Waze só vê onde há usuários do aplicativo, o que pode sub-representar bairros e horários com menos usuários.",
+      "Waze only sees where app users are, which may under-represent neighbourhoods and times with fewer users.")],
+    [T("Amostra da recuperação.", "Recovery sample."), T(
+      `Os ${RECOVERY.pct}% de recuperação na primeira hora seca vêm de ${RECOVERY.episodes} episódios de chuva. É um indicativo, não uma estimativa precisa.`,
+      `The ${RECOVERY.pct}% recovery within the first dry hour comes from ${RECOVERY.episodes} rain episodes. It is indicative, not a precise estimate.`)],
+    [T("Traçados aproximados.", "Approximate lines."), T(
+      "Os corredores no mapa foram desenhados a partir das paradas e trajetos do GTFS. Uma linha conta no corredor quando o seu trajeto o acompanha por pelo menos 400 m (ou metade dele, se for mais curto). A Marginal e a Rodovia Celso Garcia Cid correm lado a lado, então a mesma linha pode contar nas duas.",
+      "The corridors on the map were drawn from GTFS stops and route shapes. A route counts on a corridor when its path follows it for at least 400 m (or half of it, if shorter). The PR-445 frontage road and the Celso Garcia Cid highway run side by side, so the same route may count on both.")],
+  ];
+  $("#bus-limits").innerHTML = lim.map(([h, t]) => `<li><b>${h}</b> ${t}</li>`).join("");
+
+  $("#bus-source").innerHTML = T(
+    `Fontes: corredores e recuperação, Ferrarese Pegino e Brunaldi (2026), com dados do Waze for Cities e chuva do IAPAR, horas das 6h às 22h (<a href="${PAPER_DOI}" rel="noopener">scripts de replicação no Zenodo</a>). Ônibus: programação da CMTU (GTFS), processada por <code>scripts/gtfs_aba_onibus.py</code>.`,
+    `Sources: corridors and recovery, Ferrarese Pegino and Brunaldi (2026), with Waze for Cities data and IAPAR rain, 6 am to 10 pm (<a href="${PAPER_DOI}" rel="noopener">replication scripts on Zenodo</a>). Buses: CMTU timetable (GTFS), processed by <code>scripts/gtfs_aba_onibus.py</code>.`);
+}
+
 // ------------------------------------------------------------ SOBRE
 async function loadSobre() {
   $("#levelkey-about").innerHTML = LEVELS.map(l => `<li><i class="sw" style="background:var(--l${l.n})"></i><b>${l.n} · ${l.name}</b>&nbsp;— ${l.desc}</li>`).join("");
@@ -1561,7 +1808,7 @@ async function loadSobre() {
 }
 
 // ------------------------------------------------------------ início
-const loaders = { agora: loadNow, quando: loadQuando, ruas: () => loadRuas(7), chuva: () => { loadIapar().catch(e => { console.error(e); $("#iapar-floods").innerHTML = `<p class="empty">${T("Não foi possível carregar a série do IAPAR agora.", "The IAPAR series can't be loaded right now.")}</p>`; }); return loadChuva(); }, sobre: loadSobre };
+const loaders = { agora: loadNow, quando: loadQuando, ruas: () => loadRuas(7), chuva: () => { loadIapar().catch(e => { console.error(e); $("#iapar-floods").innerHTML = `<p class="empty">${T("Não foi possível carregar a série do IAPAR agora.", "The IAPAR series can't be loaded right now.")}</p>`; }); return loadChuva(); }, onibus: loadOnibus, sobre: loadSobre };
 const first = (location.hash || "#agora").slice(1);
 loaded.agora = true;
 loadNow().catch(handleErr).finally(() => { if (first !== "agora") openTab(tabs.some(t => t.getAttribute("aria-controls") === first) ? first : "agora", false); });
@@ -1615,7 +1862,7 @@ setInterval(() => { loadNow().catch(handleErr); }, REFRESH_MS);
     s.async = true;
     s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_ID;
     document.head.appendChild(s);
-    // qual aba foi aberta (Agora, Quando sair, Ruas críticas, Chuva, Sobre)
+    // qual aba foi aberta (Agora, Quando sair, Ruas críticas, Chuva, Ônibus e chuva, Sobre)
     const first = (location.hash || "#agora").slice(1);
     gtag("event", "tab_view", { tab: first, language: EN ? "en" : "pt" });
     document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () =>
